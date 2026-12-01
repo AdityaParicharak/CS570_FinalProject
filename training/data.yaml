@@ -1,0 +1,9 @@
+path: /workspaces/CS570_FinalProject/YOLO_Dataset
+train: images/train
+val: images/val
+
+nc: 3
+names:
+  0: human
+  1: bus
+  2: semi

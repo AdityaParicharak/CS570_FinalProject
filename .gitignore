@@ -8,3 +8,5 @@ ros2_ws/log/
 *.avi
 dataset/images/
 __pycache__/
+YOLO_Dataset/
+training/runs/
