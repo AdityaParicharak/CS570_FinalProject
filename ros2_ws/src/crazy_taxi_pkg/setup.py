@@ -25,6 +25,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'camera_publisher = crazy_taxi_pkg.camera_publisher:main',
+            'yolo_subscriber = crazy_taxi_pkg.yolo_subscriber:main',
         ],
     },
 )
