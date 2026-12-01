@@ -1,0 +1,10 @@
+# ROS 2 build folders
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Large video files, raw training images, and Python cache
+*.mp4
+*.avi
+dataset/images/
+__pycache__/
