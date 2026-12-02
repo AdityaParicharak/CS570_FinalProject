@@ -149,3 +149,4 @@ ros2 run crazy_taxi_pkg camera_publisher --ros-args -p source:=/path/to/test_vid
 * **Course:** CS 570 — Artificial Intelligence in Robotics (Central Connecticut State University)
 * **Development Environment:** VS Code Dev Containers (Docker), ROS 2 Humble, Python 3, Ultralytics YOLO, OpenCV
 * **Target Hardware:** GoPiGo / Raspberry Pi 4B (Ubuntu 22.04 LTS)
+* **Authors:** Aditya Parichark and Ben Segee
