@@ -10,18 +10,18 @@ This project integrates a custom-trained Ultralytics YOLO object detection model
 CS570_FinalProject/
 ├── .devcontainer/                         # VS Code Dev Container (ROS 2 + Ultralytics + OpenCV)
 ├── .gitignore                             # Excludes raw dataset, build artifacts, and base weights
-├── README.md                              # Project documentation and training results
+├── README.md                              # Project documentation and training experiments
 ├── training/
 │   ├── data.yaml                          # Dataset paths and class definitions (human, bus, semi)
-│   ├── train_yolo.py                      # Baseline training script (YOLOv8n, 20 epochs)
-│   └── train_yolo_50epochs.py             # Extended training script (YOLO26n, 50 epochs)
+│   ├── train_yolo_50epochs.py             # Primary training script (YOLO26n, 50 epochs)
+│   └── train_yolo.py                      # 20-epoch early-stop experiment script (YOLOv8n, 20 epochs)
 ├── weights/
-│   ├── best.pt                            # Trained baseline weights (YOLOv8n, 20 epochs)
-│   └── best_yolo26n_50epochs.pt           # Trained upgraded weights (YOLO26n, 50 epochs)
+│   ├── best_yolo26n_50epochs.pt           # Primary trained weights (YOLO26n, 50 epochs)
+│   └── best.pt                            # 20-epoch experiment weights (YOLOv8n, 20 epochs)
 ├── results/
-│   ├── training_metrics.png               # Loss & mAP curves (20-epoch baseline)
-│   ├── training_metrics_50epochs.png      # Loss & mAP curves (50-epoch run)
+│   ├── training_metrics_50epochs.png      # Loss & mAP curves (50-epoch primary run)
 │   ├── results_50epochs.csv               # Epoch-by-epoch metrics log (50-epoch run)
+│   ├── training_metrics.png               # Loss & mAP curves (20-epoch experiment)
 │   └── sample_detection.jpg               # Sample annotated output frame from ROS 2 node
 └── ros2_ws/
     └── src/
@@ -51,22 +51,27 @@ Frames were extracted from clipped *Crazy Taxi* gameplay footage and annotated i
 
 ---
 
-## 1. YOLO Model Training & Results
+## 1. YOLO Model Training & Early-Stopping Experiment
 
-We ran two training experiments to compare a fast, lightweight CPU baseline against an extended, higher-resolution run.
+### Primary Run: Full 50-Epoch Training (`yolo26n.pt`, `imgsz=640`, `batch=8`)
+Our primary model was trained for **50 epochs** (~2.30 hours total) and saved to `weights/best_yolo26n_50epochs.pt`, with full epoch-by-epoch logs recorded in `results/results_50epochs.csv`.
 
-### Experiment Comparison Summary
-| Experiment | Base Model | Epochs | Image Size | Batch Size | Best Precision (P) | Best Recall (R) | Best mAP50 | Best mAP50-95 |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Run 1 (Baseline)** | `yolov8n.pt` | 20 | 416 | 4 | 0.720 | 0.615 | 0.630 | 0.366 |
-| **Run 2 (Extended)** | `yolo26n.pt` | 50 | 640 | 8 | **0.866** | **0.799** | **0.860** *(Peak: 0.873)* | **0.568** |
+| Checkpoint | Epoch | Precision (P) | Recall (R) | mAP50 | mAP50-95 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Best Overall Model (`best_yolo26n_50epochs.pt`)** | 37 | **0.866** | **0.799** | **0.860** | **0.568** |
+| **Peak mAP50** | 41 | 0.817 | 0.790 | **0.873** | 0.529 |
+| **Final Epoch** | 50 | 0.800 | 0.645 | 0.820 | 0.527 |
 
-Increasing training from 20 to 50 epochs and raising the input resolution from `416` to `640` improved peak **mAP50 by +0.243** (a **38.6% relative increase** over the baseline).
+![50-Epoch Primary Training Metrics](results/training_metrics_50epochs.png)
 
 ---
 
-### Run 1: Baseline Model (`yolov8n.pt`, 20 Epochs, `imgsz=416`)
-Trained inside the Docker Dev Container on CPU (`weights/best.pt`). Average inference speed measured **11.0 ms/image** (~89.3 FPS on virtual CPU), making it lightweight for edge deployment.
+### Hypothesis Experiment: "Is 20 Epochs Enough?" (`yolov8n.pt`, `imgsz=416`, `batch=4`)
+When analyzing the 50-epoch training graphs above—specifically `train/cls_loss` and `val/cls_loss`—the steepest drop occurs early on, and the loss curve visibly begins to flatten out around **epoch 20**. This raised a practical engineering question for edge deployment:
+
+> **Hypothesis:** *If the classification loss curve starts flattening around epoch 20, is a shorter 20-epoch run with a lighter configuration (`yolov8n.pt`, `imgsz=416`) "good enough," and how much precision do we actually lose by stopping early?*
+
+To test this, we ran a standalone 20-epoch experiment inside our CPU Docker container (`weights/best.pt`). Inference speed was fast at **11.0 ms/image** (~89.3 FPS on virtual CPU), producing the following per-class validation results:
 
 | Class | Validation Images | Instances | Precision (P) | Recall (R) | mAP50 | mAP50-95 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -75,22 +80,19 @@ Trained inside the Docker Dev Container on CPU (`weights/best.pt`). Average infe
 | **bus** | 8 | 9 | 0.558 | 0.444 | 0.382 | 0.217 |
 | **semi** | 3 | 3 | 0.799 | 0.667 | 0.702 | 0.476 |
 
-*Observation:* Strong detection on `human` (0.804 mAP50) and `semi` (0.702 mAP50), while `bus` scored lower (0.382 mAP50) due to class imbalance (only 9 bus instances in the validation set compared to 192 humans).
-
-![20-Epoch Baseline Training Metrics](results/training_metrics.png)
+![20-Epoch Experiment Training Metrics](results/training_metrics.png)
 
 ---
 
-### Run 2: Extended Model (`yolo26n.pt`, 50 Epochs, `imgsz=640`)
-Trained for 50 epochs (~2.30 hours total) with `batch=8` (`weights/best_yolo26n_50epochs.pt`). Full epoch-by-epoch logs are saved in `results/results_50epochs.csv`.
+### Side-by-Side Comparison & Key Takeaway
 
-| Checkpoint | Epoch | Precision (P) | Recall (R) | mAP50 | mAP50-95 |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Best Overall Model (`best_yolo26n_50epochs.pt`)** | 37 | 0.866 | 0.799 | 0.860 | 0.568 |
-| **Peak mAP50** | 41 | 0.817 | 0.790 | 0.873 | 0.529 |
-| **Final Epoch** | 50 | 0.800 | 0.645 | 0.820 | 0.527 |
+| Run | Purpose | Model | Epochs | Image Size | Precision (P) | Recall (R) | mAP50 | mAP50-95 |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **50-Epoch Run** | Primary Model | `yolo26n.pt` | 50 | 640 | **0.866** | **0.799** | **0.860** *(Peak: 0.873)* | **0.568** |
+| **20-Epoch Run** | "Is 20 Epochs Enough?" Test | `yolov8n.pt` | 20 | 416 | 0.720 | 0.615 | 0.630 | 0.366 |
+| **Difference** | Impact of Stopping Early | — | -30 | -224 | **-0.146 (-16.9%)** | **-0.184 (-23.0%)** | **-0.230 (-26.7%)** | **-0.202 (-35.6%)** |
 
-![50-Epoch Extended Training Metrics](results/training_metrics_50epochs.png)
+**Conclusion:** Although the classification loss curve appears to flatten around epoch 20, stopping there with a lighter setup is **not** enough to match full training performance. Precision dropped by **16.9%** (from `0.866` to `0.720`) and overall mAP50 dropped by **26.7%** (from `0.860` to `0.630`), with minority classes like `bus` (only 9 validation instances) struggling the most. While the 20-epoch model detects frequent classes like `human` (`0.804` mAP50) reliably and runs fast on CPU, continuing past epoch 20 (peaking between epochs 37 and 41) is what unlocks high overall precision and tighter bounding-box accuracy.
 
 ---
 
@@ -125,11 +127,11 @@ Open **two terminals** (run `source ros2_ws/install/setup.bash` in both):
 
 **Terminal 1 — Start the YOLO Subscriber:**
 ```bash
-# Run with the 20-epoch baseline weights (default)
-ros2 run crazy_taxi_pkg yolo_subscriber
-
-# Or run with the 50-epoch YOLO26n weights
+# Run with the primary 50-epoch YOLO26n weights
 ros2 run crazy_taxi_pkg yolo_subscriber --ros-args -p weights:=/workspaces/CS570_FinalProject/weights/best_yolo26n_50epochs.pt
+
+# Or run with the lighter 20-epoch experiment weights (default)
+ros2 run crazy_taxi_pkg yolo_subscriber
 ```
 
 **Terminal 2 — Start the Camera Publisher:**
@@ -142,3 +144,8 @@ ros2 run crazy_taxi_pkg camera_publisher --ros-args -p source:=/path/to/test_vid
 ```
 
 ---
+
+## Team & Environment
+* **Course:** CS 570 — Artificial Intelligence in Robotics (Central Connecticut State University)
+* **Development Environment:** VS Code Dev Containers (Docker), ROS 2 Humble, Python 3, Ultralytics YOLO, OpenCV
+* **Target Hardware:** GoPiGo / Raspberry Pi 4B (Ubuntu 22.04 LTS)
