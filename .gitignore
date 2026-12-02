@@ -11,3 +11,4 @@ __pycache__/
 YOLO_Dataset/
 training/runs/
 yolov8n.pt
+.DS_Store
